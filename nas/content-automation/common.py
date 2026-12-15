@@ -117,34 +117,57 @@ SYNOWEBAPI = "/usr/syno/bin/synowebapi"
 
 
 def _first_json(text):
+    """synowebapi prints pretty (multi-line) JSON, sometimes with other text around it."""
     i = text.find("{")
-    return json.loads(text[i:]) if i >= 0 else None
+    if i < 0:
+        return None
+    obj, _ = json.JSONDecoder().raw_decode(text[i:])
+    return obj
+
+
+def _links(j):
+    data = (j or {}).get("data") or {}
+    return data.get("links") or []
 
 
 class LocalSynology:
     """Create share links by calling DSM's own WebAPI CLI as root. No password needed.
-    Works because the Task Scheduler job runs as root on the NAS itself."""
+    Works because the Task Scheduler job runs as root on the NAS itself.
+    Reuses an existing link for the same folder so retries never pile up duplicates."""
 
     def __init__(self, log):
         if not os.path.exists(SYNOWEBAPI):
             raise RuntimeError(f"{SYNOWEBAPI} not found")
         self.log = log
+        self.existing = None
+
+    def _call(self, *params):
+        r = subprocess.run([SYNOWEBAPI, "--exec", "api=SYNO.FileStation.Sharing", "version=3", *params],
+                           capture_output=True, text=True, timeout=60)
+        out = (r.stdout or "") + (r.stderr or "")
+        try:
+            return _first_json(out), out
+        except ValueError:
+            return None, out
+
+    def _load_existing(self):
+        self.existing = {}
+        j, _ = self._call("method=list", "offset=0", "limit=0")
+        for l in _links(j):
+            if l.get("path") and l.get("url"):
+                self.existing.setdefault(l["path"].rstrip("/"), l["url"])
 
     def share_link(self, share_path):
-        last = None
-        for path_arg in (json.dumps([share_path]), json.dumps(share_path)):
-            cmd = [SYNOWEBAPI, "--exec", "api=SYNO.FileStation.Sharing", "method=create",
-                   "version=3", f"path={path_arg}"]
-            r = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
-            out = (r.stdout or "") + (r.stderr or "")
-            try:
-                j = _first_json(out)
-            except ValueError:
-                j = None
-            if j and j.get("success"):
-                return j["data"]["links"][0]["url"]
-            last = out.strip()[:500]
-        raise RuntimeError(f"synowebapi share failed: {last}")
+        if self.existing is None:
+            self._load_existing()
+        if share_path.rstrip("/") in self.existing:
+            return self.existing[share_path.rstrip("/")]
+        j, out = self._call("method=create", f"path={json.dumps([share_path])}")
+        links = _links(j)
+        if links and links[0].get("url"):
+            self.existing[share_path.rstrip("/")] = links[0]["url"]
+            return links[0]["url"]
+        raise RuntimeError("synowebapi share failed: " + " ".join(out.split())[:400])
 
 
 class AnyLinker:

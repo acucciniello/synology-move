@@ -117,6 +117,10 @@ def sync_page(page, pid, title, cfg, args, folders, state, videos_root, syno, no
         rel = raw.relative_to(cfg["content_root"]).as_posix()
         link = cfg["fallback_link_base"].rstrip("/") + "/" + rel.replace(" ", "%20")
     notion.set_url(pid, prop, link, cfg.get("notion_assign_to_user_id"))
+    # Same link in the column editors already use (the Zap used to fill this with a Drive link).
+    for extra in cfg.get("notion_extra_link_properties", ["Raw Footage"]):
+        if extra != prop:
+            notion.set_url(pid, extra, link)
     log.info("  linked: %s", link)
 
 

@@ -46,7 +46,11 @@ def main():
 
     notion = Notion(os.environ[cfg["notion_token_env"]])
     prop = cfg["notion_nas_property"]
-    flt = {"and": [{"property": prop, "url": {"is_empty": True}}]}
+    # Empty link, or an old smb:// placeholder that should be upgraded to a clickable share link.
+    needs_link = {"or": [{"property": prop, "url": {"is_empty": True}}]}
+    if cfg.get("synology_share_links"):
+        needs_link["or"].append({"property": prop, "url": {"starts_with": "smb://"}})
+    flt = {"and": [needs_link]}
     if not args.backfill:
         since = (dt.datetime.utcnow() - dt.timedelta(days=cfg["notion_lookback_days"])).isoformat() + "Z"
         flt["and"].append({"timestamp": "created_time", "created_time": {"on_or_after": since}})

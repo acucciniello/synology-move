@@ -20,5 +20,7 @@
   "state_file": "/volume1/Content/.automation/state.json",
   "log_file": "/volume1/Content/.automation/automation.log",
   "fallback_link_base": "smb://synology/Content",
-  "include_photos": false
+  "include_photos": false,
+  "notion_assign_to_user_id": "593adac8-47e7-4600-b0c9-5b9833cdbd60",
+  "broll_dir": "B-Roll"
 }

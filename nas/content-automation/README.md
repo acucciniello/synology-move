@@ -57,4 +57,30 @@ Tailscale-only, set it to `false` and share the NAS with your editor via a Tails
 1. Run both side by side for a day: the Zap keeps filling **Raw Footage** (Drive),
    this fills **NAS Folder**.
 2. Once new tickets get NAS folders, turn the Zap off in Zapier.
-3. Point your editor at the **NAS Folder** link.
+3. In `config.json` change `notion_nas_property` from `"NAS Folder"` to `"Raw Footage"`.
+   New tickets then get the NAS link in the same column the Zap used, so nothing changes for your editor.
+
+## B-roll library (clips not tied to a ticket yet)
+```
+/volume1/Content/B-Roll/
+  Properties/<full address>/      walkthroughs, before/after, exteriors
+  Lifestyle/                       driving, coffee, gym, travel, working at laptop
+  Places/<city>/                   skylines, streets, neighborhoods
+  Talking Head Extras/             unused takes worth keeping
+  Screen Recordings/               Zillow, spreadsheets, apps
+  Stock + Downloads/
+```
+Weekly 10-minute triage: open `_Inbox/iPhone/Videos/<month>` and drag each clip into a ticket's
+Raw Footage folder or a B-Roll folder. Anything left there is still safe in Synology Photos.
+
+To find clips later by tag, place or date, add `Content/B-Roll` as a Shared Space folder in
+Synology Photos (Synology Photos > Settings > Shared Space). You get search by tags you add,
+by map location (your iPhone records GPS), by date, and by detected objects, plus thumbnails.
+
+## Sharing with editors (closest to Google Drive)
+Install **Synology Drive Server** on the NAS and turn on **QuickConnect**. Then:
+- Right-click a folder > **Share** > copy the link, same as Google Drive. Set it to "Can edit" to let
+  them upload.
+- Editors who work with you every week get their own DSM account and the free **Synology Drive**
+  desktop app. It syncs like Google Drive for desktop.
+

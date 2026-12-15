@@ -80,9 +80,11 @@ class Notion:
                 return out
             cursor = r["next_cursor"]
 
-    def set_url(self, page_id, prop, url):
-        http_json("PATCH", f"{self.API}/pages/{page_id}", self.h,
-                  {"properties": {prop: {"url": url}}})
+    def set_url(self, page_id, prop, url, assign_to=None):
+        props = {prop: {"url": url}}
+        if assign_to:  # same as the Zap's "Assigned To: Antonio"
+            props["Assigned To"] = {"people": [{"object": "user", "id": assign_to}]}
+        http_json("PATCH", f"{self.API}/pages/{page_id}", self.h, {"properties": props})
 
 
 class Synology:

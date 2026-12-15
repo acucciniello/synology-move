@@ -7,6 +7,12 @@ Investarters Videos database that has no NAS folder yet, it:
   2. (optional) creates a Synology share link to the Raw Footage folder (gofile.me / QuickConnect)
   3. writes that link to the ticket's "NAS Folder" property in Notion
 
+Zap step-by-step equivalent:
+  1. Notion "New Data Source Item"     -> query for tickets with an empty link column
+  2. Google Drive "Create Folder"      -> mkdir on the NAS (named after the ticket title)
+  3. Notion "Find Data Source Items"   -> not needed, we already have the page id
+  4. Notion "Update Data Source Item"  -> set the link column + Assigned To = Antonio
+
 Nothing is exposed to the internet: the NAS polls Notion, Notion never calls the NAS.
 
   python3 notion_folder_sync.py            # normal run
@@ -88,7 +94,7 @@ def main():
         if not link:
             rel = raw.relative_to(cfg["content_root"]).as_posix()
             link = cfg["fallback_link_base"].rstrip("/") + "/" + rel.replace(" ", "%20")
-        notion.set_url(pid, prop, link)
+        notion.set_url(pid, prop, link, cfg.get("notion_assign_to_user_id"))
         log.info("  linked: %s", link)
 
 

@@ -1,0 +1,5 @@
+# private file lists (real file names) and credentials never go in git
+gapfill-files.txt
+missing-on-nas.tsv
+*.tsv
+rclone.conf

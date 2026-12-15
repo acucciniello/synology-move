@@ -1,0 +1,23 @@
+# A Firefox that runs on the NAS and opens in a browser tab, so Google Takeout
+# zips download at the NAS's own internet speed, straight onto the NAS.
+# Open: https://100.120.157.13:5800 (Tailscale only; do not port-forward it).
+# linuxserver/firefox hung after init on this NAS (DSM's old kernel), so this uses jlesage/firefox.
+services:
+  takeout-browser:
+    image: jlesage/firefox:latest
+    container_name: takeout-browser
+    shm_size: "2gb"
+    environment:
+      - USER_ID=0   # 1026 (antoniocucc) hit "Permission denied" on ./config; root avoids folder-ACL issues
+      - GROUP_ID=0
+      - TZ=America/New_York
+      - SECURE_CONNECTION=1   # required by WEB_AUTHENTICATION; serves HTTPS on 5800
+      - WEB_AUTHENTICATION=1
+      - WEB_AUTHENTICATION_USERNAME=antonio
+      - WEB_AUTHENTICATION_PASSWORD=CHANGE_ME   # replace before starting: this browser holds your Google sign-in
+    volumes:
+      - ./config:/config
+      - "/volume1/Antonios Drive/Google Photos Takeout:/config/downloads"
+    ports:
+      - "5800:5800"
+    restart: unless-stopped

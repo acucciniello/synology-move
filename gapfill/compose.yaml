@@ -1,0 +1,18 @@
+# One-off: copy the ~3,300 Drive files that Cloud Sync skipped (names with / : ? or a
+# trailing dot/space, plus Google Docs it didn't export) straight from Google to the NAS.
+# Writes only into "Antonios Drive/_gapfill" (mirrors Drive paths); never touches Drive (read-only token).
+# Needs /volume1/Antonios Drive/_gapfill-config/{rclone.conf,gapfill-files.txt}.
+services:
+  drive-gapfill:
+    image: rclone/rclone:latest
+    container_name: drive-gapfill
+    command: >
+      copy gdrive: /data/_gapfill
+      --files-from /config/gapfill-files.txt
+      --config /config/rclone.conf
+      --transfers 4 --checkers 8 --retries 5
+      --log-file /config/gapfill.log --log-level INFO --stats 1m
+    volumes:
+      - "/volume1/Antonios Drive/_gapfill-config:/config"
+      - "/volume1/Antonios Drive:/data"
+    restart: "no"

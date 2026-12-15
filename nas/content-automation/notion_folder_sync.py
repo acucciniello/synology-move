@@ -1,0 +1,96 @@
+#!/usr/bin/env python3
+"""Replace the Zapier "new Notion ticket -> Google Drive folder" Zap.
+
+Runs ON the Synology (DSM Task Scheduler, every 5 minutes). For each new page in the
+Investarters Videos database that has no NAS folder yet, it:
+  1. creates /Content/Videos/<YYYY-MM-DD> - <ticket name>/{Raw Footage,Edits,Final}
+  2. (optional) creates a Synology share link to the Raw Footage folder (gofile.me / QuickConnect)
+  3. writes that link to the ticket's "NAS Folder" property in Notion
+
+Nothing is exposed to the internet: the NAS polls Notion, Notion never calls the NAS.
+
+  python3 notion_folder_sync.py            # normal run
+  python3 notion_folder_sync.py --dry-run  # show what it would do
+  python3 notion_folder_sync.py --backfill # also older tickets (ignores lookback window)
+"""
+import argparse, datetime as dt, json, os, sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from common import Notion, Synology, load_config, load_state, safe_name, save_state, setup_logging
+
+
+def title_of(page):
+    for prop in page["properties"].values():
+        if prop["type"] == "title":
+            return "".join(t["plain_text"] for t in prop["title"])
+    return "Untitled"
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--backfill", action="store_true")
+    args = ap.parse_args()
+
+    cfg = load_config()
+    log = setup_logging(cfg)
+    state = load_state(cfg)
+    folders = state.setdefault("ticket_folders", {})  # page_id -> folder path
+
+    notion = Notion(os.environ[cfg["notion_token_env"]])
+    prop = cfg["notion_nas_property"]
+    flt = {"and": [{"property": prop, "url": {"is_empty": True}}]}
+    if not args.backfill:
+        since = (dt.datetime.utcnow() - dt.timedelta(days=cfg["notion_lookback_days"])).isoformat() + "Z"
+        flt["and"].append({"timestamp": "created_time", "created_time": {"on_or_after": since}})
+    pages = notion.query(cfg["notion_database_id"], {"filter": flt})
+    log.info("folder-sync: %d ticket(s) without a NAS folder", len(pages))
+    if not pages:
+        return
+
+    videos_root = Path(cfg["content_root"]) / cfg["videos_dir"]
+    syno = None
+    if cfg.get("synology_share_links") and not args.dry_run:
+        try:
+            syno = Synology(cfg["synology_url"], os.environ[cfg["synology_user_env"]],
+                            os.environ[cfg["synology_pass_env"]])
+        except Exception as e:  # keep creating folders even if share links fail
+            log.warning("share links disabled this run: %s", e)
+
+    for page in pages:
+        pid, title = page["id"], title_of(page)
+        folder = Path(folders[pid]) if pid in folders else None
+        if folder is None:
+            day = page["created_time"][:10]
+            folder = videos_root / f"{day} - {safe_name(title)}"
+            if folder.exists() and pid not in folders.values():
+                folder = folder.with_name(folder.name + f" [{pid[:6]}]")
+        raw = folder / cfg["ticket_subfolders"][0]
+        log.info("%s ticket '%s' -> %s", "WOULD create" if args.dry_run else "create", title, folder)
+        if args.dry_run:
+            continue
+
+        for sub in cfg["ticket_subfolders"]:
+            (folder / sub).mkdir(parents=True, exist_ok=True)
+        (folder / ".ticket.json").write_text(json.dumps(
+            {"notion_page_id": pid, "notion_url": page["url"], "title": title}, indent=2))
+        folders[pid] = str(folder)
+        save_state(cfg, state)
+
+        link = None
+        if syno:
+            dsm_path = "/" + str(raw.relative_to(cfg["synology_volume_prefix"]))
+            try:
+                link = syno.share_link(dsm_path)
+            except Exception as e:
+                log.warning("share link failed for %s: %s", dsm_path, e)
+        if not link:
+            rel = raw.relative_to(cfg["content_root"]).as_posix()
+            link = cfg["fallback_link_base"].rstrip("/") + "/" + rel.replace(" ", "%20")
+        notion.set_url(pid, prop, link)
+        log.info("  linked: %s", link)
+
+
+if __name__ == "__main__":
+    main()

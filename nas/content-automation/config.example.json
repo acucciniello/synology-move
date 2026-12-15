@@ -1,0 +1,24 @@
+{
+  "content_root": "/volume1/Content",
+  "videos_dir": "Videos",
+  "ticket_subfolders": [
+    "Raw Footage",
+    "Edits",
+    "Final"
+  ],
+  "notion_token_env": "NOTION_TOKEN",
+  "notion_database_id": "69ac930034474875bd5b3eb7c9e16b02",
+  "notion_nas_property": "NAS Folder",
+  "notion_lookback_days": 14,
+  "synology_share_links": true,
+  "synology_url": "http://127.0.0.1:5000",
+  "synology_user_env": "SYNO_USER",
+  "synology_pass_env": "SYNO_PASS",
+  "synology_volume_prefix": "/volume1",
+  "iphone_backup_dir": "/volume1/homes/antonio/Photos/MobileBackup",
+  "iphone_inbox_dir": "_Inbox/iPhone",
+  "state_file": "/volume1/Content/.automation/state.json",
+  "log_file": "/volume1/Content/.automation/automation.log",
+  "fallback_link_base": "smb://synology/Content",
+  "include_photos": false
+}

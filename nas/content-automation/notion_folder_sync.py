@@ -45,7 +45,7 @@ def main():
     folders = state.setdefault("ticket_folders", {})  # page_id -> folder path
 
     notion = Notion(os.environ[cfg["notion_token_env"]])
-    prop = cfg["notion_nas_property"]
+    prop = cfg.get("notion_link_property", "Raw Footage")  # the column editors click
     # Empty link, or an old smb:// placeholder that should be upgraded to a clickable share link.
     needs_link = {"or": [{"property": prop, "url": {"is_empty": True}}]}
     if cfg.get("synology_share_links"):
@@ -118,7 +118,7 @@ def sync_page(page, pid, title, cfg, args, folders, state, videos_root, syno, no
         link = cfg["fallback_link_base"].rstrip("/") + "/" + rel.replace(" ", "%20")
     notion.set_url(pid, prop, link, cfg.get("notion_assign_to_user_id"))
     # Same link in the column editors already use (the Zap used to fill this with a Drive link).
-    for extra in cfg.get("notion_extra_link_properties", ["Raw Footage"]):
+    for extra in cfg.get("notion_extra_link_properties", []):
         if extra != prop:
             notion.set_url(pid, extra, link)
     log.info("  linked: %s", link)

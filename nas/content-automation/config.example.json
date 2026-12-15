@@ -8,7 +8,7 @@
   ],
   "notion_token_env": "NOTION_TOKEN",
   "notion_database_id": "69ac930034474875bd5b3eb7c9e16b02",
-  "notion_nas_property": "NAS Folder",
+  "notion_link_property": "Raw Footage",
   "notion_lookback_days": 14,
   "synology_share_links": true,
   "synology_url": "http://127.0.0.1:5000",

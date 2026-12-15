@@ -69,37 +69,46 @@ def main():
             log.warning("share links disabled this run: %s", e)
 
     for page in pages:
-        pid, title = page["id"], title_of(page)
-        folder = Path(folders[pid]) if pid in folders else None
-        if folder is None:
-            day = page["created_time"][:10]
-            folder = videos_root / f"{day} - {safe_name(title)}"
-            if folder.exists() and pid not in folders.values():
-                folder = folder.with_name(folder.name + f" [{pid[:6]}]")
-        raw = folder / cfg["ticket_subfolders"][0]
-        log.info("%s ticket '%s' -> %s", "WOULD create" if args.dry_run else "create", title, folder)
-        if args.dry_run:
-            continue
+        pid, title = page["id"], title_of(page).strip()
+        if not title:
+            continue  # still being typed; pick it up next run once it has a name
+        try:
+            sync_page(page, pid, title, cfg, args, folders, state, videos_root, syno, notion, prop, log)
+        except Exception as e:  # one bad ticket must never stop the others
+            log.error("ticket '%s' failed: %s", title, e)
 
-        for sub in cfg["ticket_subfolders"]:
-            (folder / sub).mkdir(parents=True, exist_ok=True)
-        (folder / ".ticket.json").write_text(json.dumps(
-            {"notion_page_id": pid, "notion_url": page["url"], "title": title}, indent=2))
-        folders[pid] = str(folder)
-        save_state(cfg, state)
 
-        link = None
-        if syno:
-            dsm_path = "/" + str(raw.relative_to(cfg["synology_volume_prefix"]))
-            try:
-                link = syno.share_link(dsm_path)
-            except Exception as e:
-                log.warning("share link failed for %s: %s", dsm_path, e)
-        if not link:
-            rel = raw.relative_to(cfg["content_root"]).as_posix()
-            link = cfg["fallback_link_base"].rstrip("/") + "/" + rel.replace(" ", "%20")
-        notion.set_url(pid, prop, link, cfg.get("notion_assign_to_user_id"))
-        log.info("  linked: %s", link)
+def sync_page(page, pid, title, cfg, args, folders, state, videos_root, syno, notion, prop, log):
+    folder = Path(folders[pid]) if pid in folders else None
+    if folder is None:
+        day = page["created_time"][:10]
+        folder = videos_root / f"{day} - {safe_name(title)}"
+        if folder.exists() and pid not in folders.values():
+            folder = folder.with_name(folder.name + f" [{pid[:6]}]")
+    raw = folder / cfg["ticket_subfolders"][0]
+    log.info("%s ticket '%s' -> %s", "WOULD create" if args.dry_run else "create", title, folder)
+    if args.dry_run:
+        return
+
+    for sub in cfg["ticket_subfolders"]:
+        (folder / sub).mkdir(parents=True, exist_ok=True)
+    (folder / ".ticket.json").write_text(json.dumps(
+        {"notion_page_id": pid, "notion_url": page["url"], "title": title}, indent=2))
+    folders[pid] = str(folder)
+    save_state(cfg, state)
+
+    link = None
+    if syno:
+        dsm_path = "/" + str(raw.relative_to(cfg["synology_volume_prefix"]))
+        try:
+            link = syno.share_link(dsm_path)
+        except Exception as e:
+            log.warning("share link failed for %s: %s", dsm_path, e)
+    if not link:
+        rel = raw.relative_to(cfg["content_root"]).as_posix()
+        link = cfg["fallback_link_base"].rstrip("/") + "/" + rel.replace(" ", "%20")
+    notion.set_url(pid, prop, link, cfg.get("notion_assign_to_user_id"))
+    log.info("  linked: %s", link)
 
 
 if __name__ == "__main__":

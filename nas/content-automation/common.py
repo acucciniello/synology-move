@@ -1,5 +1,5 @@
 """Shared helpers: config, logging, state, Notion + Synology API (stdlib only, runs on DSM's Python 3)."""
-import json, logging, os, re, ssl, urllib.parse, urllib.request
+import json, logging, os, re, ssl, subprocess, urllib.parse, urllib.request
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -111,3 +111,53 @@ class Synology:
         if not r.get("success"):
             raise RuntimeError(f"Share link failed: {r}")
         return r["data"]["links"][0]["url"]
+
+
+SYNOWEBAPI = "/usr/syno/bin/synowebapi"
+
+
+def _first_json(text):
+    i = text.find("{")
+    return json.loads(text[i:]) if i >= 0 else None
+
+
+class LocalSynology:
+    """Create share links by calling DSM's own WebAPI CLI as root. No password needed.
+    Works because the Task Scheduler job runs as root on the NAS itself."""
+
+    def __init__(self, log):
+        if not os.path.exists(SYNOWEBAPI):
+            raise RuntimeError(f"{SYNOWEBAPI} not found")
+        self.log = log
+
+    def share_link(self, share_path):
+        last = None
+        for path_arg in (json.dumps([share_path]), json.dumps(share_path)):
+            cmd = [SYNOWEBAPI, "--exec", "api=SYNO.FileStation.Sharing", "method=create",
+                   "version=3", f"path={path_arg}"]
+            r = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+            out = (r.stdout or "") + (r.stderr or "")
+            try:
+                j = _first_json(out)
+            except ValueError:
+                j = None
+            if j and j.get("success"):
+                return j["data"]["links"][0]["url"]
+            last = out.strip()[:500]
+        raise RuntimeError(f"synowebapi share failed: {last}")
+
+
+class AnyLinker:
+    """Try the password-free local method first, then the HTTP login method."""
+
+    def __init__(self, linkers, log):
+        self.linkers, self.log = linkers, log
+
+    def share_link(self, share_path):
+        errors = []
+        for l in self.linkers:
+            try:
+                return l.share_link(share_path)
+            except Exception as e:
+                errors.append(f"{type(l).__name__}: {e}")
+        raise RuntimeError(" | ".join(errors))

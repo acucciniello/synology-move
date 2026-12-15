@@ -23,7 +23,7 @@ import argparse, datetime as dt, json, os, sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from common import Notion, Synology, load_config, load_state, safe_name, save_state, setup_logging
+from common import AnyLinker, LocalSynology, Notion, Synology, load_config, load_state, safe_name, save_state, setup_logging
 
 
 def title_of(page):
@@ -62,11 +62,20 @@ def main():
     videos_root = Path(cfg["content_root"]) / cfg["videos_dir"]
     syno = None
     if cfg.get("synology_share_links") and not args.dry_run:
+        linkers = []
         try:
-            syno = Synology(cfg["synology_url"], os.environ[cfg["synology_user_env"]],
-                            os.environ[cfg["synology_pass_env"]])
-        except Exception as e:  # keep creating folders even if share links fail
-            log.warning("share links disabled this run: %s", e)
+            linkers.append(LocalSynology(log))
+        except Exception as e:
+            log.warning("local share links unavailable: %s", e)
+        if os.environ.get(cfg["synology_user_env"]) and os.environ.get(cfg["synology_pass_env"]):
+            try:
+                linkers.append(Synology(cfg["synology_url"], os.environ[cfg["synology_user_env"]],
+                                        os.environ[cfg["synology_pass_env"]]))
+            except Exception as e:
+                log.warning("DSM login failed (password method skipped): %s", e)
+        syno = AnyLinker(linkers, log) if linkers else None
+        if not syno:
+            log.warning("share links disabled this run")
 
     for page in pages:
         pid, title = page["id"], title_of(page).strip()

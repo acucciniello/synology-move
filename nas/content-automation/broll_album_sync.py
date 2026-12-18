@@ -58,8 +58,9 @@ def album_assets(album_id, count):
         assets = a.get("assets") or []
     except Exception as e:  # noqa: BLE001
         log(f"albums/{album_id} read failed ({e}); trying search")
-    if len(assets) >= count:
+    if assets and len(assets) >= count:
         return assets
+    log(f"album {album_id}: albums endpoint gave {len(assets)} assets (assetCount={count}); using search")
     assets, page = [], 1
     while page:
         res = api("POST", "/api/search/metadata", {"albumIds": [album_id], "page": page, "size": 250})
@@ -68,6 +69,16 @@ def album_assets(album_id, count):
         nxt = block.get("nextPage")
         page = int(nxt) if nxt else None
     return assets
+
+
+def in_album(asset_id, album_ids):
+    """Fail closed: only copy assets the server confirms are in a B-Roll album."""
+    try:
+        albums = api("GET", f"/api/albums?assetId={asset_id}") or []
+    except Exception as e:  # noqa: BLE001
+        log(f"could not verify album membership for {asset_id} ({e}); skipping")
+        return False
+    return any(a.get("id") in album_ids for a in albums)
 
 
 def host_path(original_path):
@@ -100,10 +111,20 @@ def main():
     if not match:
         log(f"ERROR: album '{ALBUM}' not found (saw {len(albums)} albums)")
         return 1
-    alb = match[0]
-    assets = album_assets(alb["id"], alb.get("assetCount", 0))
-    copied = skipped = ext = missing = 0
+    assets, seen = [], set()
+    for alb in match:
+        got = album_assets(alb["id"], alb.get("assetCount") or 0)
+        log(f"album '{alb.get('albumName')}' id={alb['id']} assetCount={alb.get('assetCount')} found={len(got)}")
+        for a in got:
+            if a.get("id") not in seen:
+                seen.add(a.get("id"))
+                assets.append(a)
+    album_ids = {alb["id"] for alb in match}
+    copied = skipped = ext = missing = notin = 0
     for a in assets:
+        if not in_album(a.get("id"), album_ids):
+            notin += 1
+            continue
         hp = host_path(a.get("originalPath") or "")
         if hp is None:
             ext += 1
@@ -124,7 +145,7 @@ def main():
         copied += 1
         log(f"copied {dst.relative_to(DEST)}")
     log(f"album '{ALBUM}': {len(assets)} items, copied {copied}, already there {skipped}, "
-        f"external {ext}, missing {missing}")
+        f"external {ext}, missing {missing}, not in album (skipped) {notin}")
     return 0
 
 

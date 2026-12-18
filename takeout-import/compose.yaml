@@ -1,0 +1,21 @@
+# One-off: import the 23 Google Photos Takeout zips into Immich with immich-go.
+# Reads the zips in place (read-only, no unzipping); immich-go pauses Immich's
+# background jobs while it uploads, then resumes them. Log: _gapfill-config/takeout-import.log
+# Needs an Immich admin API key (immich-go docs list the permissions) pasted over PASTE_KEY.
+services:
+  takeout-import:
+    image: alpine:3.20
+    container_name: takeout-import
+    network_mode: host   # reach Immich at 127.0.0.1:2283
+    environment:
+      - IMMICH_KEY=PASTE_KEY
+    volumes:
+      - "/volume1/Antonios Drive/Google Photos Takeout:/takeout:ro"
+      - "/volume1/Antonios Drive/_gapfill-config:/log"
+    command: >
+      sh -c "wget -qO- https://github.com/simulot/immich-go/releases/download/v0.32.0/immich-go_Linux_x86_64.tar.gz
+      | tar xz -C /usr/local/bin immich-go &&
+      immich-go upload from-google-photos --server=http://127.0.0.1:2283 --api-key=$$IMMICH_KEY
+      --no-ui --concurrent-tasks=2 --on-errors=continue --pause-immich-jobs=true
+      /takeout/takeout-*.zip > /log/takeout-import.log 2>&1"
+    restart: "no"
